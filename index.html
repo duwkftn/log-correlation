@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로그 상관분석 타임라인</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --ink:#1c2330; --muted:#5f6b7c; --line:#dfe3ea; --soft:#eef1f5;
+  --accent:#2457c5; --accent-soft:#e3ebfb;
+  --a-block:#2f7d4f; --a-alert:#b97c00; --a-allow:#7a8597; --a-fail:#7b5cc4; --a-success:#d0342c;
+  --v-tp:#c62f28; --v-tp-bg:#fde8e7; --v-sus:#a46a00; --v-sus-bg:#fdf1d8; --v-fp:#5f6b7c; --v-fp-bg:#eceff3;
+  --warn-bg:#fff6e0; --warn-line:#e8c66a;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#12161d; --panel:#1a2029; --ink:#e4e8ee; --muted:#9aa5b5; --line:#2c3440; --soft:#222a35;
+    --accent:#7aa2ff; --accent-soft:#22304d;
+    --a-block:#4fb77a; --a-alert:#e0a92e; --a-allow:#8d98aa; --a-fail:#a58cf0; --a-success:#ff6b61;
+    --v-tp:#ff7b73; --v-tp-bg:#3a1d1c; --v-sus:#f0bd55; --v-sus-bg:#3a2e14; --v-fp:#a5afbd; --v-fp-bg:#262d38;
+    --warn-bg:#352c14; --warn-line:#7d6624;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+header.top h1{font-size:18px;margin:0}
+header.top .sub{color:var(--muted);font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button,.btn{font:inherit;font-size:13px;padding:6px 11px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input,select,textarea{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
+textarea{width:100%;resize:vertical}
+.wrap{padding:16px 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px}
+.inputs{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+@media (max-width:1000px){.inputs{grid-template-columns:1fr}}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:14px;text-align:center;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top;font-size:13px}
+th{color:var(--muted);font-weight:600;font-size:12px}
+.scroll{overflow-x:auto}
+.mono{font-family:ui-monospace,Consolas,"D2Coding",monospace;font-size:12px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.settings{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px}
+.settings label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.settings .row2{display:flex;gap:6px;align-items:center}
+.presets button{padding:3px 7px;font-size:12px}
+.presets button.on{background:var(--accent-soft);border-color:var(--accent)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,480px);gap:14px;align-items:start}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}}
+.filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}
+.filters label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px}
+#devFilters{display:flex;flex-wrap:wrap;gap:4px 10px}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle;margin-right:3px}
+.a-BLOCK{background:var(--a-block)} .a-ALERT{background:var(--a-alert)} .a-ALLOW{background:var(--a-allow)} .a-FAIL{background:var(--a-fail)} .a-SUCCESS{background:var(--a-success)}
+.axis{position:relative;height:20px;margin-left:var(--infoW);border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.tl{--infoW:310px}
+@media (max-width:700px){.tl{--infoW:0px}.axis{display:none}}
+.trow{display:grid;grid-template-columns:var(--infoW) 1fr;border-bottom:1px solid var(--line);cursor:pointer}
+@media (max-width:700px){.trow{grid-template-columns:1fr}}
+.trow:hover{background:var(--soft)}
+.trow.sel{background:var(--accent-soft)}
+.trow.child{opacity:.85}
+.ri{padding:7px 8px;min-width:0}
+.ri b{word-break:break-all}
+.ri .sub{font-size:12px;color:var(--muted)}
+.track{position:relative;min-height:44px}
+.track .bar{position:absolute;top:16px;height:12px;border-radius:6px;background:var(--accent-soft);border:1px solid var(--accent);min-width:6px}
+.track .ev{position:absolute;top:18px;width:8px;height:8px;border-radius:50%;margin-left:-4px}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.v-정탐{color:var(--v-tp);background:var(--v-tp-bg)} .v-의심{color:var(--v-sus);background:var(--v-sus-bg)} .v-오탐후보{color:var(--v-fp);background:var(--v-fp-bg)}
+.chip{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:9px;font-size:11px;color:var(--muted);margin:1px 2px 1px 0;white-space:nowrap}
+.chip.dev{font-weight:600}
+.pv{border:none;background:none;padding:0;color:var(--accent);text-decoration:underline dotted;cursor:pointer;font:inherit}
+aside.detail{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}
+@media (max-width:1100px){aside.detail{position:static;max-height:none}}
+aside.detail section{border-top:1px solid var(--line);padding:10px 0}
+aside.detail section:first-of-type{border-top:none}
+aside.detail h3{font-size:14px;margin:0 0 6px}
+.banner{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:8px;padding:8px 10px;font-size:12px;margin:6px 0}
+.banner summary{cursor:pointer;font-weight:600}
+.banner ol{margin:6px 0 0;padding-left:18px}
+.steps{list-style:none;margin:0;padding:0}
+.steps li{position:relative;padding:4px 0 8px 18px;border-left:2px solid var(--line);margin-left:6px;font-size:13px}
+.steps li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--panel);border:2px solid var(--accent)}
+.steps li.pivot::before{background:var(--a-success);border-color:var(--a-success)}
+.steps li.entry::before{background:var(--accent)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:3px 10px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;min-width:0;word-break:break-word}
+.lv0{color:var(--a-block)} .lv1{color:var(--a-alert)} .lv2{color:var(--a-success);font-weight:600}
+.evrow{cursor:pointer} .evrow:hover{background:var(--soft)}
+.raw{white-space:pre-wrap;word-break:break-all;background:var(--soft);padding:6px;border-radius:6px}
+.empty{color:var(--muted);padding:30px 10px;text-align:center}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px;font-size:13px}
+.crumbs .c{background:var(--accent-soft);border-radius:5px;padding:1px 7px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:.95}
+.ok{color:var(--a-block)} .bad{color:var(--a-success)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>로그 상관분석 타임라인</h1>
+    <div class="sub">방화벽 · IDS/IPS · WAF · 웹서버 · 리눅스 인증 → 공통 스키마 → 출발지 IP·시간 창 상관 → 사건 묶음 판정 · 기준 문서: spec.md</div>
+  </div>
+  <div class="btns">
+    <button id="bSample" class="primary">샘플 데이터 불러오기</button>
+    <button id="bSave">브라우저에 저장</button>
+    <button id="bLoad">저장본 불러오기</button>
+    <button id="bJsonl">events.jsonl 내보내기</button>
+    <button id="bCase">case.json 내보내기</button>
+    <button id="bReset">초기화</button>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="inputs">
+    <div class="card">
+      <h2>1. 로그 파일</h2>
+      <div class="drop" id="drop">파일을 여기로 끌어다 놓거나 클릭해서 선택하세요 (여러 개 가능)<br>
+        <span class="small">fw.log · ids.log · waf.log · access.log · auth.log · history.csv — 장비 유형은 내용으로 자동 감지하며 직접 바꿀 수 있습니다</span></div>
+      <input type="file" id="file" multiple hidden>
+      <div class="scroll" style="margin-top:10px"><table id="files"></table></div>
+    </div>
+    <div class="card">
+      <h2>2. 상관 설정</h2>
+      <div class="settings" id="settings">
+        <label>시간 창 G (초) — 직전 이벤트와 간격이 G 이하면 같은 묶음
+          <span class="row2"><input type="number" data-k="gap" min="10" max="3600" style="width:80px">
+          <span class="presets" id="presets"><button data-g="10">10s</button><button data-g="60">60s</button><button data-g="300">300s</button><button data-g="900">900s</button></span></span></label>
+        <label>같은 대역의 다른 IP 묶기
+          <select data-k="subnet"><option value="off">끄기 (IP 단위)</option><option value="/24">/24 대역</option><option value="/16">/16 대역 (오탐 주의)</option></select></label>
+        <label>묶음 최대 길이 (분)<input type="number" data-k="maxSpan" min="5" max="1440"></label>
+        <label>시계 오차 허용 (초)<input type="number" data-k="skew" min="0" max="10"></label>
+        <label>분산 공격 판단: 서로 다른 출발지 수 ≥<input type="number" data-k="distMin" min="2" max="50"></label>
+        <label>C5 pps 임계치<input type="number" data-k="pps" min="1"></label>
+        <label>허용목록 (D1, IP/CIDR, 쉼표·줄바꿈)<textarea data-k="allow" rows="2"></textarea></label>
+        <label>점검 시간대 (D2, KST, 예: 03:00-04:00)<input type="text" data-k="maint"></label>
+        <label>호스트명 → IP (auth.log용, 예: web01=172.16.1.30)<textarea data-k="hostmap" rows="2"></textarea></label>
+        <label>웹서버 기본 IP:포트 (access.log에 vhost가 없을 때)<input type="text" data-k="webDefault" placeholder="172.16.1.20:80"></label>
+      </div>
+      <div style="margin-top:10px">
+        <div class="small muted" style="margin-bottom:4px">장비별 시간대 (원문에 오프셋이 없을 때 적용 · 내부 저장은 UTC, 화면 표시는 KST)</div>
+        <div class="settings" id="tzs"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="layout">
+    <div class="card tl">
+      <h2>3. 타임라인 <span class="muted small" id="tlCount"></span></h2>
+      <div class="filters">
+        <span id="devFilters"></span>
+        <label>판정 <select id="fVerdict"><option value="">전체</option><option>정탐</option><option>의심</option><option>오탐 후보</option></select></label>
+        <label>유형 <select id="fLabel"><option value="">전체</option></select></label>
+        <label>검색 <input id="fQ" placeholder="IP, 계정, URL…" style="width:150px"></label>
+      </div>
+      <div class="legend" style="margin-bottom:8px">
+        <span><i class="dot a-BLOCK"></i>차단</span><span><i class="dot a-ALERT"></i>탐지(Alert)</span><span><i class="dot a-ALLOW"></i>허용·응답</span><span><i class="dot a-FAIL"></i>인증 실패</span><span><i class="dot a-SUCCESS"></i>성공(침해 의심)</span>
+      </div>
+      <div id="pivotBar"></div>
+      <div id="timeline"></div>
+    </div>
+    <aside class="card detail" id="detail"><div class="empty">타임라인에서 묶음을 클릭하면 4W 초안, 피해 분석, 히스토리 비교가 여기에 나옵니다.</div></aside>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script src="samples.js"></script>
+<script id="core">
+'use strict';
+/* ============ 핵심 로직 (DOM 없음 · node에서 테스트 가능) ============ */
+const DEVICES = ['FW','IDS','WAF','WEB','AUTH'];
+const DEV_NAME = {FW:'방화벽', IDS:'IDS/IPS', WAF:'WAF', WEB:'웹서버', AUTH:'리눅스 인증', HISTORY:'과거 이력', UNKNOWN:'알 수 없음'};
+const LABELS = {
+  Scan:        {id:'T1595',     name:'Active Scanning',                    tactic:'정찰 (Reconnaissance)', stage:1},
+  BruteForce:  {id:'T1110',     name:'Brute Force',                        tactic:'자격 증명 접근 (Credential Access)', stage:2},
+  WebExploit:  {id:'T1190',     name:'Exploit Public-Facing Application',  tactic:'초기 접근 (Initial Access)', stage:2},
+  ValidAccount:{id:'T1078',     name:'Valid Accounts',                     tactic:'초기 접근·지속성 (Initial Access / Persistence)', stage:3},
+  DoS:         {id:'T1499.002', name:'Service Exhaustion Flood',           tactic:'영향 (Impact)', stage:0},
+};
+const labelStr = l => l && LABELS[l] ? `${l}:${LABELS[l].id}` : (l || '');
+const MON = {Jan:1,Feb:2,Mar:3,Apr:4,May:5,Jun:6,Jul:7,Aug:8,Sep:9,Oct:10,Nov:11,Dec:12};
+const ATTACK_RE = /(\bunion\b[\s\S]*\bselect\b|'\s*or\s*'|\bor\s+1\s*=\s*1|<script|javascript:|\.\.\/|\/etc\/passwd|;\s*(cat|wget|curl|id)\b|\bsleep\s*\(|\bbenchmark\s*\()/i;
+const LOGIN_RE = /login|signin|auth/i;
+
+function defaultSettings(){
+  return { gap:60, maxSpan:30, skew:2, subnet:'off', distMin:3, pps:1000,
+    allow:'10.0.0.5', maint:'03:00-04:00', hostmap:'web01=172.16.1.30', webDefault:'',
+    tz:{FW:540, IDS:540, WAF:540, WEB:540, AUTH:540} };
+}
+
+/* ---- 시간 ---- */
+function utc(y,mo,d,h,mi,s,ms,off){ return Date.UTC(y,mo-1,d,h,mi,s,ms||0) - off*60000; }
+function offMin(str){
+  if(!str) return null; if(str==='Z') return 0;
+  const m = str.match(/([+-])(\d\d):?(\d\d)/); if(!m) return null;
+  return (m[1]==='-'?-1:1) * (+m[2]*60 + +m[3]);
+}
+function fracMs(f){ return f ? +(f+'00').slice(0,3) : 0; }
+function parseIso(str, tz){
+  const m = String(str||'').match(/^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s*(Z|[+-]\d\d:?\d\d)?$/);
+  if(!m) return null; const o = offMin(m[8]);
+  return utc(+m[1],+m[2],+m[3],+m[4],+m[5],+m[6],fracMs(m[7]), o ?? tz);
+}
+function kst(ms, date=true){ const s = new Date(ms + 540*60000).toISOString(); return date ? s.slice(0,10)+' '+s.slice(11,19) : s.slice(11,19); }
+function kstMinOfDay(ms){ const d = new Date(ms + 540*60000); return d.getUTCHours()*60 + d.getUTCMinutes(); }
+function dur(ms){ const s = Math.round(ms/1000); if(s<60) return s+'초'; const m = Math.floor(s/60); if(m<60) return m+'분 '+(s%60)+'초'; return Math.floor(m/60)+'시간 '+(m%60)+'분'; }
+
+/* ---- 공통 도구 ---- */
+function kv(line){ const o={}; const re=/(\w+)=("([^"]*)"|\S+)/g; let m; while((m=re.exec(line))) o[m[1].toLowerCase()] = m[3]!==undefined ? m[3] : m[2]; return o; }
+function splitHostPort(s){ const m = String(s||'').match(/^(\d{1,3}(?:\.\d{1,3}){3}):(\d+)$/); return m ? [m[1], +m[2]] : [String(s||''), null]; }
+function labelFromText(t){
+  t = String(t||'');
+  if(/brute|로그인 반복|password guess/i.test(t)) return 'BruteForce';
+  if(/flood|\bd?dos\b/i.test(t)) return 'DoS';
+  if(/sql|xss|inject|traversal|\brce\b|exploit|web_server|web application attack/i.test(t)) return 'WebExploit';
+  if(/scan|스캔/i.test(t)) return 'Scan';
+  return '';
+}
+function ip4(ip){ const m = String(ip).match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/); return m ? ((+m[1]<<24)>>>0) + (+m[2]<<16) + (+m[3]<<8) + +m[4] : null; }
+function inCidr(ip, cidr){
+  cidr = String(cidr).trim(); if(!cidr) return false;
+  if(!cidr.includes('/')) return ip === cidr;
+  const [base, bits] = cidr.split('/'); const a = ip4(ip), b = ip4(base); if(a==null||b==null) return false;
+  const n = +bits; if(n===0) return true; const mask = (~0 << (32-n))>>>0;
+  return ((a & mask)>>>0) === ((b & mask)>>>0);
+}
+function isPrivate(ip){ return /^(10\.|192\.168\.|127\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip) || /^f[cde]/i.test(ip); }
+function subnetOf(ip, mode){
+  const p = String(ip).split('.');
+  if(p.length===4) return mode==='/16' ? `${p[0]}.${p[1]}.0.0/16` : `${p[0]}.${p[1]}.${p[2]}.0/24`;
+  if(ip.includes(':')) return ip.split(':').slice(0,4).join(':')+'::/64';
+  return ip;
+}
+function parseMap(text){ const o={}; String(text||'').split(/[\n,]/).forEach(l=>{ const m=l.match(/^\s*([^=\s]+)\s*=\s*(\S+)\s*$/); if(m) o[m[1]]=m[2]; }); return o; }
+function listOf(text){ return String(text||'').split(/[\s,]+/).map(s=>s.trim()).filter(Boolean); }
+function is2xx(c){ return c>=200 && c<300; }
+function hashStr(s){ let h=5381; for(let i=0;i<s.length;i++) h=((h<<5)+h+s.charCodeAt(i))>>>0; return h.toString(36); }
+function parseCSV(text){
+  const rows = String(text).split(/\r?\n/).filter(l=>l.trim()).map(line=>{
+    const out=[]; let cur='', q=false;
+    for(let i=0;i<line.length;i++){ const c=line[i];
+      if(q){ if(c==='"'){ if(line[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+      else if(c==='"') q=true; else if(c===','){ out.push(cur); cur=''; } else cur+=c; }
+    out.push(cur); return out.map(s=>s.trim());
+  });
+  if(!rows.length) return [];
+  const head = rows[0].map(h=>h.toLowerCase());
+  return rows.slice(1).map(r=>Object.fromEntries(head.map((h,i)=>[h, r[i]??''])));
+}
+
+/* ---- 파서 (spec 3·4장) ---- */
+function mkEv(o){ return Object.assign({time:null, origTime:'', device:'', src:'', dst:'', port:null, action:'', message:'', label:'', raw:'', extra:{}}, o); }
+const IDS_RE = /^(\d\d)\/(\d\d)(?:\/(\d\d))?-(\d\d):(\d\d):(\d\d)(?:\.(\d+))?\s+(?:\[(\w+)\]\s+)?\[\*\*\]\s+\[(\d+):(\d+):(\d+)\]\s+(.*?)\s+\[\*\*\](?:\s+\[Classification:\s*([^\]]*)\])?(?:\s+\[Priority:\s*(\d+)\])?\s+\{(\w+)\}\s+(\S+?)\s+->\s+(\S+)\s*$/;
+const WEB_RE = /^(?:(\S+:\d+)\s+)?(\S+) \S+ (\S+) \[(\d\d)\/(\w{3})\/(\d{4}):(\d\d):(\d\d):(\d\d) ([+-]\d{4})\] "(\S+) (\S+)(?: [^"]*)?" (\d{3}) (\d+|-)(?: "([^"]*)" "([^"]*)")?/;
+const AUTH_RE = /^(\w{3})\s+(\d{1,2})\s+(\d\d):(\d\d):(\d\d)\s+(\S+)\s+([\w.\-\/]+?)(?:\[(\d+)\])?:\s*(.*)$/;
+
+const PARSERS = {
+  WAF(line, ctx){
+    if(!/^time="/.test(line)) return null;
+    const k = kv(line); const t = parseIso(k.time, ctx.tz); if(t==null) return null;
+    const [dip, dport] = splitHostPort(k.dst);
+    const code = k.code ? +k.code : null, pps = k.pps ? +k.pps : null;
+    return mkEv({time:t, origTime:k.time, device:'WAF', src:k.src||'', dst:dip, port:dport,
+      action: /block|deny|drop/i.test(k.action||'') ? 'BLOCK' : 'ALERT',
+      message:`[${k.type||'-'}] ${k.rule||''} · code=${code??'-'} · pps=${pps??'-'} · ${k.action||''}`,
+      label: labelFromText((k.type||'')+' '+(k.rule||'')),
+      extra:{type:k.type, rule:k.rule, code, pps, rawAction:k.action}});
+  },
+  FW(line, ctx){
+    const k = kv(line); if(!k.action || !k.src) return null;
+    const first = line.trim().split(/\s+/)[0];
+    let t = parseIso(first, ctx.tz); if(t==null && k.time) t = parseIso(k.time, ctx.tz); if(t==null) return null;
+    const allow = /allow|accept|permit|pass/i.test(k.action); const dir = (k.dir||'in').toLowerCase()==='out' ? 'out' : 'in';
+    return mkEv({time:t, origTime:first, device:'FW', src:k.src, dst:k.dst||'', port:k.dport ? +k.dport : null,
+      action: allow ? 'ALLOW' : 'BLOCK',
+      message:`${allow?'허용':'차단'} ${k.proto||''} ${k.src}:${k.sport||'-'} → ${k.dst||'-'}:${k.dport||'-'} · 정책 ${k.rule||'-'} · ${dir==='out'?'아웃바운드':'인바운드'}`,
+      extra:{rule:k.rule, proto:k.proto, sport:k.sport ? +k.sport : null, dir, rawAction:k.action}});
+  },
+  IDS(line, ctx){
+    const m = line.match(IDS_RE); if(!m) return null;
+    const y = m[3] ? 2000 + +m[3] : ctx.year;
+    const t = utc(y,+m[1],+m[2],+m[4],+m[5],+m[6],fracMs(m[7]),ctx.tz);
+    const [sip, sport] = splitHostPort(m[16]); const [dip, dport] = splitHostPort(m[17]);
+    const blocked = m[8] && /drop|block|reject/i.test(m[8]);
+    return mkEv({time:t, origTime:m[0].split(/\s+/)[0], device:'IDS', src:sip, dst:dip, port:dport,
+      action: blocked ? 'BLOCK' : 'ALERT',
+      message:`[SID ${m[10]}] ${m[12]} · ${m[13]||'-'} · 우선순위 ${m[14]||'-'}`,
+      label: labelFromText(m[12]+' '+(m[13]||'')),
+      extra:{sid:+m[10], gid:+m[9], rev:+m[11], sig:m[12], classtype:m[13]||'', priority:m[14] ? +m[14] : null, proto:m[15], sport, blocked:!!blocked}});
+  },
+  WEB(line, ctx){
+    const m = line.match(WEB_RE); if(!m) return null;
+    const t = utc(+m[6], MON[m[5]]||1, +m[4], +m[7], +m[8], +m[9], 0, offMin(m[10]) ?? ctx.tz);
+    const [dip, dport] = splitHostPort(m[1] || ctx.webDefault || '');
+    let url = m[12]; try{ url = decodeURIComponent(m[12].replace(/\+/g,' ')); }catch(e){}
+    const code = +m[13], size = m[14]==='-' ? 0 : +m[14], path = url.split('?')[0];
+    let label = ''; if(ATTACK_RE.test(url)) label = 'WebExploit'; else if((code===401||code===403) && LOGIN_RE.test(path)) label = 'BruteForce';
+    return mkEv({time:t, origTime:`${m[4]}/${m[5]}/${m[6]}:${m[7]}:${m[8]}:${m[9]} ${m[10]}`, device:'WEB', src:m[2], dst:dip, port:dport,
+      action: (code===401||code===403) ? 'FAIL' : 'ALLOW',
+      message:`${m[11]} ${url} → ${code} (${size.toLocaleString()}B)`, label,
+      extra:{method:m[11], url, path, code, size, user: m[3]==='-' ? '' : m[3], ref:m[15]||'', ua:m[16]||''}});
+  },
+  AUTH(line, ctx){
+    const m = line.match(AUTH_RE); if(!m) return null;
+    const t = utc(ctx.year, MON[m[1]]||1, +m[2], +m[3], +m[4], +m[5], 0, ctx.tz);
+    const host = m[6], prog = m[7], msg = m[9], dst = ctx.hostmap[host] || host;
+    const base = {time:t, origTime:`${m[1]} ${m[2]} ${m[3]}:${m[4]}:${m[5]}`, device:'AUTH', dst};
+    let r;
+    if((r = msg.match(/Failed (\S+) for (invalid user )?(\S+) from (\S+) port (\d+)/)))
+      return mkEv({...base, src:r[4], port:22, action:'FAIL', label:'BruteForce', message:`로그인 실패 ${r[2]?'(없는 계정) ':''}${r[3]} · ${r[1]} · ${host}`, extra:{user:r[3], method:r[1], host, prog, invalidUser:!!r[2], sport:+r[5]}});
+    if((r = msg.match(/Invalid user (\S+) from (\S+)(?: port (\d+))?/)))
+      return mkEv({...base, src:r[2], port:22, action:'FAIL', label:'BruteForce', message:`없는 계정 접근 ${r[1]} · ${host}`, extra:{user:r[1], host, prog, invalidUser:true}});
+    if((r = msg.match(/Accepted (\S+) for (\S+) from (\S+) port (\d+)/)))
+      return mkEv({...base, src:r[3], port:22, action:'SUCCESS', message:`로그인 성공 ${r[2]} · ${r[1]} · ${host}`, extra:{user:r[2], method:r[1], host, prog, sport:+r[4]}});
+    if(prog==='sudo' && (r = msg.match(/^\s*(\S+)\s*:.*?USER=(\S+)\s*;\s*COMMAND=(.*)$/)))
+      return mkEv({...base, src:'', port:null, action:'ALLOW', message:`sudo ${r[1]} → ${r[2]}: ${r[3]}`, extra:{sudoUser:r[1], user:r[1], runAs:r[2], sudo:r[3], host, prog}});
+    return null;
+  },
+};
+
+function detectDevice(text){
+  const l = String(text).split(/\r?\n/).find(x=>x.trim()) || '';
+  if(/^\s*date\s*,\s*src_ip/i.test(l)) return 'HISTORY';
+  if(/^time="/.test(l)) return 'WAF';
+  if(/\[\*\*\]/.test(l)) return 'IDS';
+  if(WEB_RE.test(l)) return 'WEB';
+  if(AUTH_RE.test(l) && /sshd|sudo|\bsu\b|login|pam/.test(l)) return 'AUTH';
+  if(/\baction=/.test(l) && /\bsrc=/.test(l)) return 'FW';
+  return 'UNKNOWN';
+}
+
+/* 파일 목록 → 이벤트 배열 + 이력 */
+function parseFiles(files, S){
+  const hostmap = parseMap(S.hostmap); const events = []; let history = []; const stats = {};
+  const yearless = d => d==='AUTH' || d==='IDS';
+  let year = null;
+  const order = [...files].sort((a,b)=>(yearless(a.device)?1:0)-(yearless(b.device)?1:0));
+  for(const f of order){
+    const st = {ok:0, fail:0, failLines:[]}; stats[f.id] = st;
+    if(f.device==='HISTORY'){ history = history.concat(parseCSV(f.text)); st.ok = history.length; continue; }
+    const p = PARSERS[f.device];
+    const ctx = {tz: S.tz[f.device] ?? 540, year: year ?? new Date().getFullYear(), hostmap, webDefault:S.webDefault};
+    String(f.text).split(/\r?\n/).forEach((line, i)=>{
+      if(!line.trim()) return;
+      let e = null; if(p){ try{ e = p(line, ctx); }catch(err){ e = null; } }
+      if(e){
+        e.raw = line; e.sourceFile = f.name; e.lineNo = i+1; e.fileHash = f.hash || '';
+        events.push(e); st.ok++;
+        if(year==null && !yearless(f.device)) year = new Date(e.time + 540*60000).getUTCFullYear();
+      } else { st.fail++; if(st.failLines.length<5) st.failLines.push(i+1); }
+    });
+  }
+  events.sort((a,b)=>a.time-b.time || DEVICES.indexOf(a.device)-DEVICES.indexOf(b.device));
+  events.forEach((e,i)=>e.idx=i);
+  postProcess(events);
+  return {events, history, stats};
+}
+
+/* 이벤트 간 관계로 동작·라벨 보정 (실패 반복 뒤 성공, sudo 세션 출발지 추정) */
+function postProcess(evs){
+  const fails = {}, lastLogin = {};
+  for(const e of evs){
+    const k = e.src+'|'+e.dst;
+    if(e.action==='FAIL'){ fails[k]=(fails[k]||0)+1; fails[e.src]=(fails[e.src]||0)+1; }
+    if(e.device==='WEB' && e.action==='ALLOW' && e.extra.method==='POST' && LOGIN_RE.test(e.extra.path) && e.extra.code<400 && (fails[k]||0)>=3){
+      e.action='SUCCESS'; e.label='ValidAccount'; e.message += ' — 실패 반복 뒤 로그인 성공으로 판단';
+    }
+    if(e.device==='AUTH' && e.action==='SUCCESS'){
+      if((fails[e.src]||0)>0){ e.label='ValidAccount'; e.message += ` — 앞서 실패 ${fails[e.src]}회`; }
+      lastLogin[e.extra.user+'@'+e.dst] = {src:e.src, time:e.time};
+    }
+    if(e.device==='AUTH' && !e.src && e.extra.sudoUser){
+      const s = lastLogin[e.extra.sudoUser+'@'+e.dst];
+      if(s && e.time-s.time < 86400000){ e.src = s.src; e.extra.srcInferred = true; e.message += ` (출발지는 ${s.src} 로그인 세션으로 추정)`; }
+    }
+  }
+}
+
+/* ---- 상관 엔진 (spec 5장) ---- */
+const isOut = e => e.device==='FW' && e.extra.dir==='out';
+const extIp = e => isOut(e) ? e.dst : e.src;          // 상관 키가 되는 외부(상대) IP
+const targetIp = e => isOut(e) ? e.src : e.dst;       // 공격 대상(내부 자산)
+const targetKey = e => { const t = targetIp(e); if(!t) return ''; return (!isOut(e) && e.port!=null) ? `${t}:${e.port}` : t; };
+function mostFreq(arr){ const c={}; let best='', n=0; for(const x of arr){ if(!x) continue; c[x]=(c[x]||0)+1; if(c[x]>n){ n=c[x]; best=x; } } return best; }
+
+function corrKey(e, S){
+  const ip = extIp(e); if(!ip) return null;
+  if(S.subnet!=='off' && !isPrivate(ip)) return subnetOf(ip, S.subnet);
+  return ip;
+}
+
+function finishGroup(g){
+  g.srcs = [...new Set(g.events.map(extIp).filter(Boolean))];
+  g.devices = [...new Set(g.events.map(e=>e.device))].sort((a,b)=>DEVICES.indexOf(a)-DEVICES.indexOf(b));
+  g.dsts = [...new Set(g.events.map(targetKey).filter(Boolean))];
+  g.mainDst = mostFreq(g.events.filter(e=>!isOut(e) && e.port!=null).map(targetKey));
+  const labels = new Set(g.events.map(e=>e.label).filter(Boolean));
+  // 방화벽에서 같은 출발지가 서로 다른 포트 5개 이상 → 스캔으로 파생
+  const ports = new Set(g.events.filter(e=>e.device==='FW' && !isOut(e)).map(e=>e.port));
+  if(ports.size>=5){ labels.add('Scan'); g.derivedScan = true; }
+  g.labels = [...labels];
+  g.mainLabel = mostFreq(g.events.map(e=>e.label)) || (g.derivedScan ? 'Scan' : '');
+  g.subnet = !g.distributed && g.srcs.length>1;
+  return g;
+}
+
+function correlate(events, history, S, cases){
+  const gap = (S.gap + S.skew)*1000, span = S.maxSpan*60000;
+  const open = {}, prim = [];
+  for(const e of events){
+    const k = corrKey(e, S); if(!k) continue;
+    let g = open[k];
+    if(!g || e.time - g.end > gap || e.time - g.start > span){ g = {key:k, events:[], start:e.time, end:e.time}; open[k] = g; prim.push(g); }
+    g.events.push(e); g.end = e.time;
+  }
+  prim.forEach(finishGroup);
+  // 2차: 분산 공격 보정 (같은 대상:포트 + 같은 유형 + 시간 겹침 + 출발지 distMin개 이상)
+  const used = new Set(), supers = [], byKey = {};
+  prim.forEach(g=>{ if(g.mainLabel && g.mainDst) (byKey[g.mainDst+'|'+g.mainLabel] ||= []).push(g); });
+  for(const arr of Object.values(byKey)){
+    arr.sort((a,b)=>a.start-b.start); let cl = [], cend = -Infinity;
+    const flush = ()=>{
+      const srcs = new Set(cl.flatMap(g=>g.srcs));
+      if(cl.length>1 && srcs.size>=S.distMin){
+        const sg = {key:'분산:'+cl[0].mainDst+'|'+cl[0].mainLabel, events:cl.flatMap(g=>g.events).sort((a,b)=>a.time-b.time), children:cl, distributed:true};
+        sg.start = sg.events[0].time; sg.end = sg.events[sg.events.length-1].time;
+        finishGroup(sg); supers.push(sg); cl.forEach(g=>used.add(g));
+      }
+      cl = []; cend = -Infinity;
+    };
+    for(const g of arr){ if(cl.length && g.start > cend + gap) flush(); cl.push(g); cend = Math.max(cend, g.end); }
+    flush();
+  }
+  const groups = [...supers, ...prim.filter(g=>!used.has(g))].sort((a,b)=>a.start-b.start);
+  const all = groups.concat(supers.flatMap(s=>s.children));
+  all.forEach(g=>{ g.id = 'G-'+hashStr(g.key+'@'+g.start); });
+  all.forEach(g=>{ g.history = matchHistory(g, history); g.scoreRes = scoreGroup(g, S); g.autoVerdict = verdictOf(g.scoreRes.score); g.verdict = (cases && cases[g.id] && cases[g.id].override) || g.autoVerdict; });
+  return groups;
+}
+
+/* ---- 히스토리 비교 (spec 8.3) ---- */
+function matchHistory(g, history){
+  const rows = [];
+  for(const h of history||[]){
+    const hl = labelFromText(h.type); const src = h.src_ip || h.src || '';
+    const srcHit = !!src && g.srcs.some(s=>s===src || inCidr(s, src));
+    const typeHit = !!hl && g.labels.includes(hl);
+    const dstHit = !!h.dst && g.dsts.some(d=>{ const ip = d.split(':')[0]; return ip===h.dst || inCidr(ip, h.dst); });
+    let level = null, why = '';
+    if(srcHit && typeHit){ level='strong'; why='같은 출발지 + 같은 유형'; }
+    else if(srcHit){ level='partial'; why='같은 출발지'; }
+    else if(dstHit && typeHit){ level='partial'; why='같은 대상 + 같은 유형'; }
+    if(level) rows.push({...h, level, why});
+  }
+  rows.sort((a,b)=>(a.level==='strong'?0:1)-(b.level==='strong'?0:1));
+  const status = rows.some(r=>r.level==='strong') ? '재발' : rows.length ? '관련 이력' : '신규';
+  return {status, rows};
+}
+
+/* ---- 정탐 판정 점수 (spec 6.2) ---- */
+function inMaint(ms, text){
+  const mod = kstMinOfDay(ms);
+  return String(text||'').split(',').some(r=>{
+    const m = r.trim().match(/^(\d{1,2}):(\d\d)\s*-\s*(\d{1,2}):(\d\d)$/); if(!m) return false;
+    const a = +m[1]*60 + +m[2], b = +m[3]*60 + +m[4];
+    return a<=b ? (mod>=a && mod<b) : (mod>=a || mod<b);
+  });
+}
+function isPassed(e){ return e.action==='ALERT' && is2xx(e.extra.code); }
+function isCompromise(e){ return (e.action==='SUCCESS' && e.label==='ValidAccount') || (e.device==='WEB' && e.label==='WebExploit' && is2xx(e.extra.code)); }
+
+function scoreGroup(g, S){
+  const items = []; const add = (code, pts, why) => items.push({code, pts, why});
+  const ev = g.events;
+  // C1 다중 장비
+  const nd = g.devices.length;
+  if(nd>=2){ let p = nd>=3 ? 3 : 2; let why = `장비 ${nd}종: ${g.devices.map(d=>DEV_NAME[d]).join(', ')}`;
+    if(g.subnet){ p -= 1; why += ' (대역 묶음이라 −1)'; } add('C1', p, why); }
+  // C2 룰·시그니처
+  const rules = [...new Set(ev.filter(e=>e.device==='IDS'||e.device==='WAF').map(e=>e.device==='IDS' ? `SID ${e.extra.sid}` : e.extra.rule))];
+  if(rules.length) add('C2', 1, '룰 매칭: '+rules.slice(0,3).join(', ')+(rules.length>3?' 외':''));
+  // C3 통과·성공
+  const c3 = ev.find(e=>isPassed(e) || isCompromise(e));
+  if(c3) add('C3', 3, `${DEV_NAME[c3.device]} ${kst(c3.time,false)} ${c3.src} — ${isPassed(c3) ? `탐지만 되고 통과 (code ${c3.extra.code})` : c3.label==='ValidAccount' ? '실패 반복 뒤 인증 성공' : `공격 요청에 정상 응답 (code ${c3.extra.code})`}`);
+  // C4 단계 진행
+  const seq = []; for(const e of ev){ const st = LABELS[e.label] && LABELS[e.label].stage; if(st && seq[seq.length-1]!==e.label) seq.push(e.label); }
+  if(g.derivedScan && !seq.includes('Scan')) seq.unshift('Scan');
+  let prog = false; for(let i=0;i<seq.length && !prog;i++) for(let j=i+1;j<seq.length;j++) if(LABELS[seq[i]].stage < LABELS[seq[j]].stage){ prog = true; break; }
+  if(prog){ const uniq = seq.filter((l,i)=>seq.indexOf(l)===i); add('C4', 2, '단계 진행: '+uniq.join(' → ')); }
+  // C5 반복·임계 초과
+  const pair = {}; ev.forEach(e=>{ const k = extIp(e)+'>'+targetKey(e); pair[k]=(pair[k]||0)+1; });
+  const maxPair = Math.max(0, ...Object.values(pair)); const maxPps = Math.max(0, ...ev.map(e=>e.extra.pps||0));
+  if(maxPair>=5 || maxPps>=S.pps) add('C5', 1, [maxPair>=5 ? `같은 출발지→대상 ${maxPair}건` : '', maxPps>=S.pps ? `pps ${maxPps.toLocaleString()} ≥ ${S.pps}` : ''].filter(Boolean).join(', '));
+  // C6 과거 정탐 이력
+  const hit = (g.history && g.history.rows || []).find(r=>/정탐|tp|true/i.test(r.verdict||''));
+  if(hit) add('C6', 1, `과거 정탐 이력 ${hit.date} ${hit.type} (${hit.why})`);
+  // D1 허용목록
+  const allow = listOf(S.allow); const al = g.srcs.find(s=>allow.some(a=>inCidr(s, a)));
+  if(al) add('D1', -5, `허용목록 IP ${al}`);
+  // D2 점검 시간대
+  if(S.maint && inMaint(g.start, S.maint)) add('D2', -3, `점검 시간대(${S.maint}) 안에서 발생`);
+  // D3 단일 장비·단건·응답 없음
+  if(ev.length===1 && ev[0].extra.code==null) add('D3', -1, '단일 장비 단건, 대상 응답 흔적 없음');
+  const score = items.reduce((s,i)=>s+i.pts, 0);
+  return {score, items};
+}
+function verdictOf(s){ return s>=5 ? '정탐' : s>=3 ? '의심' : '오탐 후보'; }
+
+/* ---- 공격 경로 (spec 9장) ---- */
+function pickPivot(g, idx){
+  if(idx!=null){ const e = g.events.find(x=>x.idx===idx); if(e) return e; }
+  return g.events.find(e=>e.action==='SUCCESS' && e.label==='ValidAccount') || g.events.find(isPassed) || g.events.find(isCompromise) || g.events[g.events.length-1];
+}
+function backtrack(g, idx){
+  const pivot = pickPivot(g, idx);
+  const before = g.events.filter(e=>e.time<=pivot.time && e!==pivot);
+  const steps = [];
+  for(const e of before){
+    const last = steps[steps.length-1];
+    if(last && last.device===e.device) last.events.push(e); else steps.push({device:e.device, events:[e]});
+  }
+  steps.forEach(s=>{
+    const cnt = {}; s.events.forEach(e=>cnt[e.action]=(cnt[e.action]||0)+1);
+    s.first = s.events[0].time; s.last = s.events[s.events.length-1].time; s.count = cnt;
+    s.ports = [...new Set(s.events.map(e=>e.port).filter(p=>p!=null))];
+    s.passed = s.events.some(e=>e.action==='ALLOW' || isPassed(e) || e.action==='SUCCESS');
+  });
+  const tactics = [...new Set(g.events.map(e=>e.label).filter(l=>LABELS[l]).concat(g.derivedScan?['Scan']:[]))]
+    .sort((a,b)=>LABELS[a].stage-LABELS[b].stage).map(l=>({label:l, ...LABELS[l]}));
+  return {pivot, steps, tactics};
+}
+
+/* ---- 피해 범위 (spec 8.2 · 10장) ---- */
+function damage(g, allEvents){
+  const assets = {};
+  for(const e of g.events){
+    const t = targetKey(e); if(!t) continue;
+    let lv = 0; if(e.action==='ALLOW' || isPassed(e) || e.action==='SUCCESS') lv = 1; if(isCompromise(e)) lv = 2;
+    assets[t] = Math.max(assets[t] ?? 0, lv);
+  }
+  const comp = g.events.find(isCompromise);
+  const accounts = {};
+  g.events.forEach(e=>{ const u = e.extra.user; if(!u) return; const a = accounts[u] ||= {user:u, fail:0, success:0, sudo:[]};
+    if(e.action==='FAIL') a.fail++; if(e.action==='SUCCESS') a.success++; if(e.extra.sudo) a.sudo.push(e.extra.sudo); });
+  const data = g.events.filter(e=>e.device==='WEB' && is2xx(e.extra.code) && (e.extra.size>=10000 || e.label==='WebExploit' || /admin|export|download|backup/i.test(e.extra.path)))
+    .sort((a,b)=>b.extra.size-a.extra.size).slice(0,6);
+  const svc = {};
+  g.events.forEach(e=>{ if(e.extra.code==null) return; const t = targetKey(e); const s = svc[t] ||= {total:0, err:0}; s.total++; if(e.extra.code>=500) s.err++; });
+  const outbound = (allEvents||[]).filter(e=>isOut(e) && e.action==='ALLOW' && g.srcs.includes(e.dst));
+  const passedAlerts = g.events.filter(isPassed);
+  const maxErr = Math.max(0, ...Object.values(svc).map(s=>s.err/s.total));
+  const suggest = {
+    func: maxErr>=0.5 ? 'Medium' : maxErr>0 ? 'Low' : 'None',
+    info: (comp || outbound.length || data.some(d=>d.extra.size>=100000)) ? '검토 필요' : 'None',
+    rec: 'Regular',
+  };
+  return {assets, compromiseStart: comp ? comp.time : null, accounts:Object.values(accounts), data, svc, outbound, passedAlerts, suggest};
+}
+
+/* ---- 4W 초안 (spec 8.1) ---- */
+function build4W(g, allEvents){
+  const cnt = {}; g.events.forEach(e=>cnt[e.action]=(cnt[e.action]||0)+1);
+  const h = g.history; const d = damage(g, allEvents);
+  const shown = h.rows.filter(r=>r.level==='strong').length ? h.rows.filter(r=>r.level==='strong') : h.rows;
+  const hist = h.status==='신규' ? '과거 이력 없음(신규)' : `${h.status} — ${shown.slice(0,2).map(r=>`${r.date} ${r.type} ${r.verdict}(${r.why})`).join('; ')}`;
+  const labels = g.labels.map(l=>LABELS[l] ? `${l}(${LABELS[l].id})` : l).join(' → ') || '유형 미분류';
+  return [
+    `[When] ${kst(g.start)} ~ ${kst(g.end,false)} (KST), 지속 ${dur(g.end-g.start)}`,
+    `[Where] 대상 ${g.dsts.join(', ')} / 탐지 장비: ${g.devices.map(x=>DEV_NAME[x]).join(', ')}`,
+    `[Who] 공격 출발지 IP ${g.srcs.join(', ')}${g.distributed?` (분산 ${g.srcs.length}개)`:''}${g.subnet?' (같은 대역 묶음)':''} · ${hist}`,
+    `[What] ${labels} · 이벤트 ${g.events.length}건 (차단 ${cnt.BLOCK||0} / 탐지 ${cnt.ALERT||0} / 허용·응답 ${cnt.ALLOW||0} / 인증 실패 ${cnt.FAIL||0} / 성공 ${cnt.SUCCESS||0})` +
+      (d.compromiseStart ? ` · ${kst(d.compromiseStart,false)}에 침해 의심 지점 확인` : '') + (d.outbound.length ? ` · 출발지로 아웃바운드 연결 ${d.outbound.length}건` : ''),
+    `[판정 초안] ${g.verdict} (점수 ${g.scoreRes.score}: ${g.scoreRes.items.map(i=>`${i.code}${i.pts>0?'+':''}${i.pts}`).join(' ')})`,
+  ].join('\n');
+}
+
+if(typeof module!=='undefined') module.exports = {defaultSettings, parseFiles, correlate, detectDevice, damage, backtrack, build4W, kst, LABELS};
+</script>
+
+<script id="ui">
+'use strict';
+/* ============ 화면 ============ */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TZ_OPTS = [[540,'KST (UTC+09:00)'],[0,'UTC'],[480,'UTC+08:00'],[60,'UTC+01:00'],[-300,'UTC-05:00'],[-480,'UTC-08:00']];
+const IMPACT = {
+  func:[['None','None — 영향 없음'],['Low','Low — 핵심 서비스 유지, 효율 저하'],['Medium','Medium — 일부 사용자에게 핵심 서비스 불가'],['High','High — 핵심 서비스 제공 불가']],
+  info:[['None','None — 유출·변조 없음'],['Privacy Breach','Privacy Breach — 개인정보 접근·유출'],['Proprietary Breach','Proprietary Breach — 내부 정보 접근·유출'],['Integrity Loss','Integrity Loss — 정보 변조·삭제']],
+  rec:[['Regular','Regular — 기존 자원으로 복구'],['Supplemented','Supplemented — 추가 자원 필요'],['Extended','Extended — 외부 지원 필요'],['Not Recoverable','Not Recoverable — 복구 불가']],
+};
+const LEGAL = [
+  ['역해킹 금지','공격 IP에 스캔·접속·공격 금지. 상대가 공격자여도 무단 접근은 범죄입니다.','정보통신망법 제48조'],
+  ['가입자 신원 조회 불가','IP 실사용자 정보는 수사기관이 법원 허가를 받아야 통신사에서 받을 수 있습니다.','통신비밀보호법 제13조'],
+  ['공격자 단정 금지','출발지 IP는 프록시·VPN·경유지·위조일 수 있습니다. "공격 출발지 IP"로 표현하세요.','임의'],
+  ['증거 보존','원본 로그 수정·삭제 금지. 해시와 취급 이력을 남기세요.','ISO/IEC 27037:2012'],
+  ['신고·수사 의뢰','침해사고는 과기정통부·KISA(118)에 신고, 처벌을 원하면 경찰에 수사 의뢰. 수사는 수사기관이 합니다.','정보통신망법 제48조의3'],
+  ['개인정보 취급','로그 속 IP·계정·URL을 목적 밖으로 쓰거나 공유하지 마세요. 유출 확인 시 통지·신고.','개인정보 보호법 제34조'],
+  ['해외 IP','국제 공조가 필요하므로 국내 수사기관을 통해서만 진행합니다.','임의'],
+];
+
+const state = { files:[], settings:defaultSettings(), events:[], history:[], stats:{}, groups:[], cases:{}, selected:null, rawOpen:null, pivots:[],
+  filters:{dev:new Set(DEVICES), verdict:'', label:'', q:''} };
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('show'),2200); }
+const caseOf = id => state.cases[id] ||= {override:'', memo:'', w4:null, impact:{}, pivotIdx:null};
+const vClass = v => 'v-'+String(v).replace(/\s/g,'');
+
+/* ---- 파일 ---- */
+async function sha256(buf){ if(!(window.crypto && crypto.subtle)) return ''; const d = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+async function addFile(name, buf){
+  const text = new TextDecoder('utf-8').decode(buf);
+  const hash = await sha256(buf);
+  const device = /history/i.test(name) && /src_ip/i.test(text) ? 'HISTORY' : detectDevice(text);
+  state.files = state.files.filter(f=>f.name!==name);
+  state.files.push({id:'F'+Date.now().toString(36)+Math.random().toString(36).slice(2,6), name, text, hash, size:buf.byteLength, device, auto:device});
+}
+async function addFileList(list){ for(const f of list) await addFile(f.name, await f.arrayBuffer()); run(); toast(`${list.length}개 파일을 불러왔습니다`); }
+
+function renderFiles(){
+  const opts = d => ['FW','IDS','WAF','WEB','AUTH','HISTORY','UNKNOWN'].map(x=>`<option value="${x}" ${x===d?'selected':''}>${DEV_NAME[x]}</option>`).join('');
+  $('#files').innerHTML = state.files.length ? `<tr><th>파일</th><th>장비</th><th>파싱</th><th>SHA-256</th><th></th></tr>` + state.files.map(f=>{
+    const st = state.stats[f.id] || {ok:0, fail:0, failLines:[]};
+    return `<tr><td><b>${esc(f.name)}</b><div class="small muted">${f.size.toLocaleString()} B${f.auto!==f.device?' · 수동 지정':''}</div></td>
+      <td><select data-fdev="${f.id}">${opts(f.device)}</select></td>
+      <td class="small"><span class="ok">${st.ok}건</span>${st.fail?` · <span class="bad" title="실패 줄: ${st.failLines.join(', ')}">실패 ${st.fail}</span>`:''}</td>
+      <td class="mono" title="${esc(f.hash)}">${f.hash ? esc(f.hash.slice(0,16))+'…' : '<span class="muted">계산 불가</span>'}</td>
+      <td><button data-frm="${f.id}" title="제거">✕</button></td></tr>`;
+  }).join('') : `<tr><td class="muted small">아직 불러온 파일이 없습니다. 위 "샘플 데이터 불러오기"로 바로 체험할 수 있습니다.</td></tr>`;
+}
+
+/* ---- 설정 ---- */
+function bindSettings(){
+  document.querySelectorAll('#settings [data-k]').forEach(el=>{
+    const k = el.dataset.k; el.value = state.settings[k];
+    el.addEventListener('change', ()=>{ state.settings[k] = el.type==='number' ? Math.max(+el.min||0, +el.value||0) : el.value; syncPresets(); run(); });
+  });
+  $('#presets').addEventListener('click', e=>{ const g = e.target.dataset.g; if(!g) return; state.settings.gap = +g; document.querySelector('[data-k="gap"]').value = g; syncPresets(); run(); });
+  $('#tzs').innerHTML = DEVICES.map(d=>`<label>${DEV_NAME[d]}<select data-tz="${d}">${TZ_OPTS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></label>`).join('');
+  document.querySelectorAll('[data-tz]').forEach(el=>{ el.value = state.settings.tz[el.dataset.tz]; el.addEventListener('change', ()=>{ state.settings.tz[el.dataset.tz] = +el.value; run(); }); });
+  syncPresets();
+}
+function refreshSettingsUI(){
+  document.querySelectorAll('#settings [data-k]').forEach(el=>el.value = state.settings[el.dataset.k]);
+  document.querySelectorAll('[data-tz]').forEach(el=>el.value = state.settings.tz[el.dataset.tz]);
+  syncPresets();
+}
+function syncPresets(){ document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on', +b.dataset.g===+state.settings.gap)); }
+
+/* ---- 실행 ---- */
+function run(){
+  const r = parseFiles(state.files, state.settings);
+  state.events = r.events; state.history = r.history; state.stats = r.stats;
+  state.groups = correlate(state.events, state.history, state.settings, state.cases);
+  const all = allGroups();
+  if(state.selected && !all.find(g=>g.id===state.selected)) state.selected = null;
+  renderFiles(); renderFilters(); renderTimeline(); renderDetail();
+}
+const allGroups = () => state.groups.concat(state.groups.flatMap(g=>g.children||[]));
+const findGroup = id => allGroups().find(g=>g.id===id);
+function applyVerdict(g){ const c = state.cases[g.id]; g.verdict = (c && c.override) || g.autoVerdict; }
+
+/* ---- 필터·타임라인 ---- */
+function renderFilters(){
+  $('#devFilters').innerHTML = DEVICES.map(d=>`<label><input type="checkbox" data-fd="${d}" ${state.filters.dev.has(d)?'checked':''}>${DEV_NAME[d]}</label>`).join(' ');
+  const labels = [...new Set(state.groups.flatMap(g=>g.labels))];
+  const sel = $('#fLabel'); const cur = state.filters.label;
+  sel.innerHTML = '<option value="">전체</option>' + labels.map(l=>`<option value="${l}" ${l===cur?'selected':''}>${esc(labelStr(l))}</option>`).join('');
+}
+function groupVisible(g){
+  const f = state.filters;
+  if(!g.devices.some(d=>f.dev.has(d))) return false;
+  if(f.verdict && g.verdict!==f.verdict) return false;
+  if(f.label && !g.labels.includes(f.label)) return false;
+  if(f.q){ const q = f.q.toLowerCase(); if(!g.events.some(e=>(e.src+' '+e.dst+' '+e.message+' '+(e.extra.user||'')).toLowerCase().includes(q))) return false; }
+  if(state.pivots.length){ const p = state.pivots[state.pivots.length-1]; if(!g.events.some(e=>pivotMatch(p,e))) return false; }
+  return true;
+}
+function renderTimeline(){
+  renderPivotBar();
+  const rows = state.groups.filter(groupVisible);
+  $('#tlCount').textContent = state.groups.length ? `· 묶음 ${rows.length}/${state.groups.length}개 · 이벤트 ${state.events.length}건` : '';
+  if(!rows.length){ $('#timeline').innerHTML = `<div class="empty">${state.events.length ? '조건에 맞는 묶음이 없습니다.' : '로그를 불러오면 사건 묶음이 시간순으로 표시됩니다.'}</div>`; return; }
+  const t0 = Math.min(...rows.map(g=>g.start)), t1 = Math.max(...rows.map(g=>g.end)); const span = Math.max(t1-t0, 60000);
+  const x = t => ((t-t0)/span*96+2).toFixed(2);
+  const ticks = []; for(let i=0;i<=4;i++){ const t = t0 + span*i/4; ticks.push(`<span style="left:${x(t)}%">${kst(t,false).slice(0,5)}</span>`); }
+  const datePart = kst(t0).slice(0,10) === kst(t1).slice(0,10) ? kst(t0).slice(0,10) : `${kst(t0).slice(0,10)} ~ ${kst(t1).slice(0,10)}`;
+  const rowHtml = (g, child) => {
+    const seen = new Set(); const dots = g.events.map(e=>{ const k = x(e.time)+e.action; if(seen.has(k)) return ''; seen.add(k);
+      return `<i class="ev a-${e.action}" style="left:${x(e.time)}%" title="${esc(kst(e.time,false)+' '+DEV_NAME[e.device]+' '+e.message)}"></i>`; }).join('');
+    const name = g.distributed ? `${esc(g.mainDst)} 대상 분산 공격` : g.subnet ? esc(g.key) : esc(g.srcs[0]||g.key);
+    const tag = g.distributed ? `<span class="chip">출발지 ${g.srcs.length}개</span>` : g.subnet ? `<span class="chip">대역 묶음 ${g.srcs.length}개 IP</span>` : '';
+    const hist = g.history.status!=='신규' ? `<span class="chip">${g.history.status}</span>` : '';
+    return `<div class="trow ${state.selected===g.id?'sel':''} ${child?'child':''}" data-g="${g.id}">
+      <div class="ri"><span class="badge ${vClass(g.verdict)}">${g.verdict} ${g.scoreRes.score}</span> ${child?'↳ ':''}<b>${name}</b> ${tag}${hist}
+        <div class="sub">${kst(g.start,false)}–${kst(g.end,false)} · ${g.events.length}건 · ${g.devices.map(d=>`<span class="chip dev">${d}</span>`).join('')}${g.labels.map(l=>`<span class="chip">${esc(l)}</span>`).join('')}</div></div>
+      <div class="track"><div class="bar" style="left:${x(g.start)}%;width:calc(${((g.end-g.start)/span*96).toFixed(2)}% + 2px)"></div>${dots}</div></div>`;
+  };
+  $('#timeline').innerHTML = `<div class="small muted" style="margin-left:var(--infoW)">${datePart} (KST)</div><div class="axis">${ticks.join('')}</div>` +
+    rows.map(g => rowHtml(g,false) + (g.distributed && state.selected && (state.selected===g.id || g.children.some(c=>c.id===state.selected)) ? g.children.map(c=>rowHtml(c,true)).join('') : '')).join('');
+}
+
+/* ---- 피벗 (spec 9.2) ---- */
+function pivotMatch(p, e){
+  switch(p.f){
+    case 'ip': return e.src===p.v || e.dst===p.v;
+    case 'user': return e.extra.user===p.v || e.extra.sudoUser===p.v;
+    case 'path': return e.extra.path===p.v;
+    case 'label': return e.label===p.v;
+    default: return false;
+  }
+}
+const PF = {ip:'IP', user:'계정', path:'URL', label:'유형'};
+const pv = (f, v, text) => v ? `<button class="pv" data-pf="${f}" data-pv="${esc(v)}" title="이 값으로 피벗">${esc(text ?? v)}</button>` : '';
+function renderPivotBar(){
+  const bar = $('#pivotBar');
+  if(!state.pivots.length){ bar.innerHTML = ''; return; }
+  const p = state.pivots[state.pivots.length-1];
+  const evs = state.events.filter(e=>pivotMatch(p,e));
+  const gOf = e => state.groups.find(g=>g.events.includes(e));
+  const rel = {ip:new Set(), user:new Set(), path:new Set()};
+  evs.forEach(e=>{ [e.src,e.dst].forEach(ip=>ip && ip!==p.v && rel.ip.add(ip)); if(e.extra.user && e.extra.user!==p.v) rel.user.add(e.extra.user); if(e.extra.path && e.extra.path!==p.v) rel.path.add(e.extra.path); });
+  bar.innerHTML = `<div class="card" style="background:var(--soft)">
+    <div class="crumbs"><b>피벗 경로</b> ${state.pivots.map((q,i)=>`<span class="c">${PF[q.f]}: ${esc(q.v)}</span>${i<state.pivots.length-1?'→':''}`).join(' ')}
+      <button data-pback="1">한 단계 뒤로</button><button data-pclear="1">피벗 해제</button></div>
+    <div class="small">관련 이벤트 <b>${evs.length}</b>건이 묶음 ${new Set(evs.map(gOf).filter(Boolean)).size}개에 걸쳐 있습니다. 아래 값을 눌러 더 넓혀 보세요.</div>
+    <div class="small" style="margin-top:4px">IP: ${[...rel.ip].slice(0,12).map(v=>pv('ip',v)).join(', ')||'-'}<br>계정: ${[...rel.user].slice(0,10).map(v=>pv('user',v)).join(', ')||'-'}<br>URL: ${[...rel.path].slice(0,8).map(v=>pv('path',v)).join(', ')||'-'}</div>
+    <div class="scroll" style="max-height:220px;margin-top:6px"><table><tr><th>시각(KST)</th><th>장비</th><th>출발지→대상</th><th>내용</th><th>묶음</th></tr>
+    ${evs.slice(0,200).map(e=>{ const g = gOf(e); return `<tr><td class="mono">${kst(e.time,false)}</td><td>${e.device}</td><td class="mono">${esc(e.src)}→${esc(targetKey(e)||e.dst)}</td><td class="small">${esc(e.message)}</td><td>${g?`<button class="pv" data-goto="${g.id}">${g.verdict}</button>`:''}</td></tr>`; }).join('')}</table></div></div>`;
+}
+
+/* ---- 상세 패널 ---- */
+function renderDetail(){
+  const box = $('#detail'); const g = state.selected && findGroup(state.selected);
+  if(!g){ box.innerHTML = '<div class="empty">타임라인에서 묶음을 클릭하면 4W 초안, 피해 분석, 히스토리 비교가 여기에 나옵니다.</div>'; return; }
+  const c = caseOf(g.id); applyVerdict(g);
+  const d = damage(g, state.events); const bt = backtrack(g, c.pivotIdx);
+  const w4 = c.w4 ?? build4W(g, state.events);
+  const title = g.distributed ? `${g.mainDst} 대상 분산 공격` : g.subnet ? `대역 ${g.key}` : g.srcs[0];
+  const legal = `<details class="banner"><summary>⚠ 수사권 주의: 분석은 우리 조직 로그 안에서만 합니다. 공격 IP에 접속·역추적 시도 금지 (펼쳐 보기)</summary><ol>${LEGAL.map(([t,b,s])=>`<li><b>${t}</b> — ${b} <span class="muted">[${s}]</span></li>`).join('')}</ol><div class="muted" style="margin-top:4px">법률 자문이 아닙니다. 실제 사건은 법무 검토를 받으세요.</div></details>`;
+
+  // 판정
+  const sec1 = `<section><h3>${esc(title)} <span class="badge ${vClass(g.verdict)}">${g.verdict}</span></h3>
+    <div class="small muted">${kst(g.start)} ~ ${kst(g.end,false)} KST · ${dur(g.end-g.start)} · 이벤트 ${g.events.length}건 · 묶음 ID ${g.id}</div>
+    ${g.distributed||g.subnet ? `<div class="small" style="margin-top:4px">포함 IP: ${g.srcs.map(s=>pv('ip',s)).join(', ')}</div>` : ''}
+    ${legal}
+    <table style="margin-top:6px"><tr><th>기준</th><th>점수</th><th>근거</th></tr>
+    ${g.scoreRes.items.map(i=>`<tr><td><b>${i.code}</b></td><td>${i.pts>0?'+':''}${i.pts}</td><td class="small">${esc(i.why)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted small">적용된 기준 없음</td></tr>'}
+    <tr><td><b>합계</b></td><td><b>${g.scoreRes.score}</b></td><td class="small">자동 판정: ${g.autoVerdict} (5점 이상 정탐 · 3~4 의심 · 2 이하 오탐 후보)</td></tr></table>
+    <div class="row2" style="display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap"><span class="small muted">분석가 판정</span>
+      <select data-case="override"><option value="">자동 (${g.autoVerdict})</option>${['정탐','의심','오탐 후보'].map(v=>`<option ${c.override===v?'selected':''}>${v}</option>`).join('')}</select></div>
+    <textarea data-case="memo" rows="2" placeholder="판정 사유 메모 (판정을 바꿨다면 이유를 남기세요)" style="margin-top:6px">${esc(c.memo)}</textarea></section>`;
+
+  // 4W
+  const sec2 = `<section><h3>4W 초안 <span class="small muted">[교육용 양식]</span></h3>
+    <textarea data-case="w4" rows="7" class="mono">${esc(w4)}</textarea>
+    <div class="btns" style="margin-top:4px"><button data-act="copy4w">보고서용 텍스트 복사</button><button data-act="regen4w">자동 문장으로 다시 만들기</button></div></section>`;
+
+  // 장비별 확인 항목
+  const by = dv => g.events.filter(e=>e.device===dv);
+  const chk = [];
+  if(by('FW').length){ const f = by('FW'); const al = f.filter(e=>e.action==='ALLOW'), bl = f.filter(e=>e.action==='BLOCK');
+    chk.push(['방화벽 — 허용됐나?', `허용 <b>${al.length}</b> / 차단 ${bl.length} · 허용 포트 ${[...new Set(al.filter(e=>!isOut(e)).map(e=>e.port))].join(', ')||'-'} · 차단 포트 ${[...new Set(bl.map(e=>e.port))].join(', ')||'-'} · 정책 ${[...new Set(f.map(e=>e.extra.rule))].join(', ')}${f.some(isOut)?` · <b class="bad">아웃바운드 허용 ${f.filter(isOut).length}건</b>`:''}`]); }
+  if(by('IDS').length){ chk.push(['IDS/IPS — 어떤 시그니처?', by('IDS').map(e=>`SID ${e.extra.sid} ${esc(e.extra.sig)} (${esc(e.extra.classtype)}, P${e.extra.priority??'-'}, ${e.action==='BLOCK'?'차단':'탐지만'})`).filter((v,i,a)=>a.indexOf(v)===i).join('<br>')]); }
+  if(by('WAF').length){ const w = by('WAF'); chk.push(['WAF — 막았나 통과됐나?', `${[...new Set(w.map(e=>esc(e.extra.rule)))].join(', ')} · Block ${w.filter(e=>e.action==='BLOCK').length} / Alert ${w.filter(e=>e.action==='ALERT').length} · 응답 코드 ${[...new Set(w.map(e=>e.extra.code))].join(', ')} · 최대 pps ${Math.max(0,...w.map(e=>e.extra.pps||0)).toLocaleString()}${w.some(isPassed)?` · <b class="bad">통과 ${w.filter(isPassed).length}건</b>`:''}`]); }
+  if(by('WEB').length){ const m = {}; by('WEB').forEach(e=>{ const k = e.extra.method+' '+e.extra.path; const r = m[k] ||= {k, path:e.extra.path, codes:{}, max:0}; r.codes[e.extra.code]=(r.codes[e.extra.code]||0)+1; r.max = Math.max(r.max, e.extra.size); });
+    chk.push(['웹서버 — URL · 응답 코드', Object.values(m).slice(0,8).map(r=>`${esc(r.k.split(' ')[0])} ${pv('path', r.path)} → ${Object.entries(r.codes).map(([c,n])=>`<b>${c}</b>×${n}`).join(' ')} <span class="muted">(최대 ${r.max.toLocaleString()}B)</span>`).join('<br>')]); }
+  if(by('AUTH').length){ const a = by('AUTH'); chk.push(['리눅스 인증 — 로그인 성공? 계정?', `실패 ${a.filter(e=>e.action==='FAIL').length} / <b>성공 ${a.filter(e=>e.action==='SUCCESS').length}</b> · 계정 ${[...new Set(a.map(e=>e.extra.user).filter(Boolean))].map(u=>pv('user',u)).join(', ')}${a.some(e=>e.extra.sudo)?` · sudo: ${a.filter(e=>e.extra.sudo).map(e=>`<span class="mono">${esc(e.extra.sudo)}</span>`).join(', ')}`:''}`]); }
+  const sec3 = `<section><h3>장비별 확인 항목</h3><dl class="kv">${chk.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`;
+
+  // 공격 경로
+  const stepTxt = s => { const parts = Object.entries(s.count).map(([a,n])=>`${{BLOCK:'차단',ALERT:'탐지',ALLOW:'허용·응답',FAIL:'실패',SUCCESS:'성공'}[a]} ${n}`); return `${DEV_NAME[s.device]} <span class="mono small">${kst(s.first,false)}${s.last!==s.first?'–'+kst(s.last,false):''}</span> · ${parts.join(' / ')}${s.ports.length?` · 포트 ${s.ports.join(', ')}`:''}${s.passed?' <span class="bad small">통과</span>':''}`; };
+  const rev = [...bt.steps].reverse();
+  const entry = bt.steps[0];
+  const sec4 = `<section><h3>공격 경로</h3>
+    <div class="small muted">① 역추적: 기준점(침해 의심 지점)에서 시간을 거슬러 진입점까지 · 기준점은 아래 이벤트 목록의 ◎ 버튼으로 바꿀 수 있습니다</div>
+    <ul class="steps" style="margin-top:6px">
+      <li class="pivot"><b>기준점</b> · ${DEV_NAME[bt.pivot.device]} <span class="mono small">${kst(bt.pivot.time,false)}</span><br><span class="small">${esc(bt.pivot.message)}</span></li>
+      ${rev.map((s,i)=>`<li class="${i===rev.length-1?'entry':''}">${i===rev.length-1?'<b>진입점</b> · ':''}${stepTxt(s)}</li>`).join('')}
+    </ul>
+    ${entry ? `<div class="small">진입: <b>${DEV_NAME[entry.device]}</b> ${kst(entry.first,false)} · 처음 통과시킨 장비: <b>${(bt.steps.find(s=>s.passed)||{}).device ? DEV_NAME[bt.steps.find(s=>s.passed).device] : '없음'}</b></div>` : '<div class="small muted">기준점 이전 이벤트가 없습니다.</div>'}
+    <div class="small" style="margin-top:6px"><b>ATT&CK 단계</b>: ${bt.tactics.map(t=>`<span class="chip" title="${esc(t.name)}">${esc(t.tactic)} · ${t.id}</span>`).join(' → ') || '-'}</div>
+    <div class="small muted" style="margin-top:6px">② 피벗: 밑줄 친 값(IP·계정·URL)을 누르면 묶음 경계를 넘어 전체 로그에서 같은 값을 찾습니다. ${g.srcs.slice(0,3).map(s=>pv('ip',s)).join(', ')}</div></section>`;
+
+  // 피해 분석
+  const sel = (k, list, sug) => `<select data-imp="${k}">${list.map(([v,n])=>`<option value="${v}" ${(c.impact[k] ?? (sug==='검토 필요'?'None':sug))===v?'selected':''}>${n}</option>`).join('')}</select>`;
+  const LV = ['닿기만 함(차단)','통과','침해 의심'];
+  const sec5 = `<section><h3>피해 분석 <span class="small muted">[NIST SP 800-61 Rev.2 분류]</span></h3>
+    <dl class="kv">
+      <dt>기능적 영향</dt><dd>${sel('func', IMPACT.func, d.suggest.func)} <span class="small muted">제안: ${d.suggest.func}</span></dd>
+      <dt>정보 영향</dt><dd>${sel('info', IMPACT.info, d.suggest.info)} ${d.suggest.info==='검토 필요'?'<span class="small bad">검토 필요 — 침해·대량 응답·아웃바운드 흔적</span>':''}</dd>
+      <dt>복구 가능성</dt><dd>${sel('rec', IMPACT.rec, d.suggest.rec)}</dd>
+    </dl>
+    <h3 style="margin-top:10px">피해 범위</h3>
+    <dl class="kv">
+      <dt>자산</dt><dd>${Object.entries(d.assets).map(([t,lv])=>`<span class="mono">${esc(t)}</span> <span class="lv${lv}">${LV[lv]}</span>`).join('<br>')||'-'}</dd>
+      <dt>시간</dt><dd>${kst(g.start,false)} ~ ${kst(g.end,false)}${d.compromiseStart?`<br><span class="bad">노출 기간: ${kst(d.compromiseStart,false)} ~ 차단 확인 전까지</span>`:''}</dd>
+      <dt>계정</dt><dd>${d.accounts.map(a=>`${pv('user',a.user)} 실패 ${a.fail} / 성공 ${a.success}${a.success?' <span class="bad">비밀번호 변경 필요</span>':''}${a.sudo.length?`<br><span class="small">sudo: <span class="mono">${esc(a.sudo.join(', '))}</span></span>`:''}`).join('<br>')||'-'}</dd>
+      <dt>데이터</dt><dd>${d.data.map(e=>`${pv('path',e.extra.path)} <span class="muted small">${e.extra.code} · ${e.extra.size.toLocaleString()}B</span>`).join('<br>')||'-'}<div class="small muted">개인정보 포함 여부는 분석가가 확인</div></dd>
+      <dt>서비스</dt><dd>${Object.entries(d.svc).map(([t,s])=>`<span class="mono">${esc(t)}</span> 5xx ${s.err}/${s.total} (${Math.round(s.err/s.total*100)}%)`).join('<br>')||'-'}</dd>
+      <dt>차단 실패</dt><dd>${d.passedAlerts.map(e=>`${e.src} ${kst(e.time,false)} code ${e.extra.code}`).join('<br>')||'-'}</dd>
+      <dt>외부 확산</dt><dd>${d.outbound.length?`<span class="bad">아웃바운드 허용 ${d.outbound.length}건 — 2차 피해·유출 검토</span><br>`+d.outbound.map(e=>`<span class="mono small">${kst(e.time,false)} ${e.src} → ${e.dst}:${e.port}</span>`).join('<br>'):'-'}</dd>
+    </dl>
+    ${d.suggest.info==='검토 필요'?'<div class="banner">개인정보 유출이 확인되면 개인정보 보호법 제34조에 따른 통지·신고 절차를 검토하세요.</div>':''}</section>`;
+
+  // 히스토리
+  const h = g.history;
+  const sec6 = `<section><h3>히스토리 비교 <span class="badge ${h.status==='재발'?'v-정탐':h.status==='관련 이력'?'v-의심':'v-오탐후보'}">${h.status}</span></h3>
+    ${state.history.length ? (h.rows.length ? `<div class="scroll"><table><tr><th>날짜</th><th>출발지</th><th>유형</th><th>대상</th><th>과거 판정</th><th>일치</th></tr>${h.rows.map(r=>`<tr><td>${esc(r.date)}</td><td class="mono">${esc(r.src_ip)}</td><td>${esc(r.type)}</td><td class="mono">${esc(r.dst)}</td><td>${esc(r.verdict)}<div class="small muted">${esc(r.note)}</div></td><td class="small">${r.level==='strong'?'<b>강한 일치</b>':'부분 일치'}<br>${esc(r.why)}</td></tr>`).join('')}</table></div>` : '<div class="small muted">과거 이력과 일치하는 항목이 없습니다 (신규).</div>')
+      : '<div class="small muted">과거 이력 파일(history.csv)을 불러오지 않았습니다.</div>'}</section>`;
+
+  // 이벤트
+  const lanes = g.devices; const W = 600, L = 52, R = 12, H = lanes.length*22+22; const sp = Math.max(g.end-g.start, 1000);
+  const sx = t => (L + (t-g.start)/sp*(W-L-R)).toFixed(1);
+  const svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="묶음 내부 타임라인">
+    ${lanes.map((dv,i)=>`<text x="0" y="${i*22+15}" font-size="11" fill="currentColor" opacity=".7">${dv}</text><line x1="${L}" x2="${W-R}" y1="${i*22+11}" y2="${i*22+11}" stroke="currentColor" opacity=".15"/>`).join('')}
+    ${g.events.map(e=>`<circle cx="${sx(e.time)}" cy="${lanes.indexOf(e.device)*22+11}" r="5" style="fill:var(--a-${e.action.toLowerCase()})"><title>${esc(kst(e.time,false)+' '+e.message)}</title></circle>`).join('')}
+    <text x="${L}" y="${H-3}" font-size="10" fill="currentColor" opacity=".6">${kst(g.start,false)}</text><text x="${W-R}" y="${H-3}" font-size="10" fill="currentColor" opacity=".6" text-anchor="end">${kst(g.end,false)}</text></svg>`;
+  const sec7 = `<section><h3>이벤트 (${g.events.length}건)</h3>${svg}
+    <div class="scroll"><table><tr><th></th><th>시각</th><th>장비</th><th>출발지→대상</th><th>동작</th><th>내용</th></tr>
+    ${g.events.map(e=>`<tr class="evrow" data-raw="${e.idx}"><td><button class="pv" data-pivotidx="${e.idx}" title="역추적 기준점으로 지정">${bt.pivot===e?'●':'◎'}</button></td><td class="mono">${kst(e.time,false)}</td><td>${e.device}</td><td class="mono small">${esc(e.src)}→${esc(targetKey(e)||e.dst)}</td><td><i class="dot a-${e.action}"></i>${e.action}</td><td class="small">${esc(e.message)}${e.label?` <span class="chip">${esc(labelStr(e.label))}</span>`:''}</td></tr>
+      ${state.rawOpen===e.idx?`<tr><td colspan="6"><div class="raw mono">${esc(e.raw)}</div><div class="small muted">${esc(e.sourceFile)} : ${e.lineNo}번째 줄 · 원문 시각 "${esc(e.origTime)}" · UTC ${new Date(e.time).toISOString()} · 파일 SHA-256 ${esc((e.fileHash||'').slice(0,16))}…</div></td></tr>`:''}`).join('')}
+    </table></div></section>`;
+
+  box.innerHTML = sec1 + sec2 + sec3 + sec4 + sec5 + sec6 + sec7;
+}
+
+/* ---- 내보내기·저장 ---- */
+function download(name, text, type='application/json'){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const stamp = () => new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+function exportJsonl(){
+  if(!state.events.length) return toast('내보낼 이벤트가 없습니다');
+  const lines = state.events.map(e=>JSON.stringify({time:new Date(e.time).toISOString(), device:e.device, src:e.src, dst:e.dst, port:e.port, action:e.action, message:e.message, label:labelStr(e.label), raw:e.raw, extra:e.extra, origTime:e.origTime, sourceFile:e.sourceFile, lineNo:e.lineNo, fileHash:e.fileHash}));
+  download(`events_${stamp()}.jsonl`, lines.join('\n')+'\n', 'application/x-ndjson');
+}
+function exportCase(){
+  if(!state.groups.length) return toast('내보낼 묶음이 없습니다');
+  const out = {generatedAt:new Date().toISOString(), spec:'spec.md', settings:state.settings,
+    files:state.files.map(f=>({name:f.name, device:f.device, size:f.size, sha256:f.hash, parsed:(state.stats[f.id]||{}).ok, failed:(state.stats[f.id]||{}).fail})),
+    groups:allGroups().map(g=>{ applyVerdict(g); const c = state.cases[g.id] || {}; const d = damage(g, state.events);
+      return {id:g.id, key:g.key, distributed:!!g.distributed, subnet:!!g.subnet, srcs:g.srcs, start:new Date(g.start).toISOString(), end:new Date(g.end).toISOString(),
+        devices:g.devices, targets:g.dsts, labels:g.labels.map(labelStr), eventCount:g.events.length, eventIdx:g.events.map(e=>e.idx),
+        score:g.scoreRes.score, criteria:g.scoreRes.items, autoVerdict:g.autoVerdict, verdict:g.verdict, memo:c.memo||'',
+        w4:c.w4 ?? build4W(g, state.events), impact:{func:c.impact?.func ?? d.suggest.func, info:c.impact?.info ?? (d.suggest.info==='검토 필요'?'None':d.suggest.info), rec:c.impact?.rec ?? d.suggest.rec, infoReviewNeeded:d.suggest.info==='검토 필요'},
+        scope:{assets:d.assets, compromiseStart:d.compromiseStart?new Date(d.compromiseStart).toISOString():null, accounts:d.accounts, outbound:d.outbound.map(e=>e.idx)},
+        history:g.history}; })};
+  download(`case_${stamp()}.json`, JSON.stringify(out, null, 2));
+}
+function idb(){ return new Promise((res,rej)=>{ const r = indexedDB.open('log-correlation', 1); r.onupgradeneeded = ()=>r.result.createObjectStore('kv'); r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); }); }
+async function idbPut(v){ const db = await idb(); return new Promise((res,rej)=>{ const tx = db.transaction('kv','readwrite'); tx.objectStore('kv').put(v,'session'); tx.oncomplete = res; tx.onerror = ()=>rej(tx.error); }); }
+async function idbGet(){ const db = await idb(); return new Promise((res,rej)=>{ const r = db.transaction('kv').objectStore('kv').get('session'); r.onsuccess = ()=>res(r.result); r.onerror = ()=>rej(r.error); }); }
+
+/* ---- 이벤트 바인딩 ---- */
+function init(){
+  bindSettings();
+  const drop = $('#drop'), file = $('#file');
+  drop.addEventListener('click', ()=>file.click());
+  file.addEventListener('change', ()=>{ if(file.files.length) addFileList([...file.files]); file.value=''; });
+  ['dragover','dragenter'].forEach(t=>document.addEventListener(t, e=>{ e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave','drop'].forEach(t=>document.addEventListener(t, e=>{ e.preventDefault(); if(t==='drop' || e.target===document.documentElement) drop.classList.remove('over'); }));
+  document.addEventListener('drop', e=>{ const fl = [...(e.dataTransfer?.files||[])]; if(fl.length) addFileList(fl); });
+
+  $('#bSample').onclick = async ()=>{
+    if(!window.SAMPLES){ toast('samples.js가 없어 샘플을 불러올 수 없습니다'); return; }
+    for(const [name, text] of Object.entries(window.SAMPLES)) await addFile(name, new TextEncoder().encode(text).buffer);
+    run(); toast('샘플 6개 파일을 불러왔습니다');
+  };
+  $('#bReset').onclick = ()=>{ state.files=[]; state.cases={}; state.selected=null; state.pivots=[]; state.settings=defaultSettings(); refreshSettingsUI(); run(); toast('초기화했습니다'); };
+  $('#bJsonl').onclick = exportJsonl; $('#bCase').onclick = exportCase;
+  $('#bSave').onclick = async ()=>{ try{ await idbPut({files:state.files, settings:state.settings, cases:state.cases, savedAt:new Date().toISOString()}); toast('브라우저(IndexedDB)에 저장했습니다'); }catch(err){ toast('저장 실패: '+err); } };
+  $('#bLoad').onclick = async ()=>{ try{ const v = await idbGet(); if(!v) return toast('저장본이 없습니다'); state.files=v.files; state.settings=Object.assign(defaultSettings(), v.settings); state.cases=v.cases||{}; refreshSettingsUI(); run(); toast(`저장본을 불러왔습니다 (${v.savedAt})`); }catch(err){ toast('불러오기 실패: '+err); } };
+
+  $('#files').addEventListener('change', e=>{ const id = e.target.dataset.fdev; if(!id) return; const f = state.files.find(x=>x.id===id); f.device = e.target.value; run(); });
+  $('#files').addEventListener('click', e=>{ const id = e.target.dataset.frm; if(!id) return; state.files = state.files.filter(f=>f.id!==id); run(); });
+  $('#devFilters').addEventListener('change', e=>{ const d = e.target.dataset.fd; if(!d) return; e.target.checked ? state.filters.dev.add(d) : state.filters.dev.delete(d); renderTimeline(); });
+  $('#fVerdict').onchange = e=>{ state.filters.verdict = e.target.value; renderTimeline(); };
+  $('#fLabel').onchange = e=>{ state.filters.label = e.target.value; renderTimeline(); };
+  $('#fQ').oninput = e=>{ state.filters.q = e.target.value.trim(); renderTimeline(); };
+
+  document.addEventListener('click', e=>{
+    const t = e.target.closest('button, .trow, .evrow'); if(!t) return;
+    if(t.dataset.pf){ e.stopPropagation(); state.pivots.push({f:t.dataset.pf, v:t.dataset.pv}); renderTimeline(); window.scrollTo({top:$('.tl').offsetTop-10, behavior:'smooth'}); return; }
+    if(t.dataset.pback){ state.pivots.pop(); renderTimeline(); return; }
+    if(t.dataset.pclear){ state.pivots=[]; renderTimeline(); return; }
+    if(t.dataset.goto){ state.selected = t.dataset.goto; renderTimeline(); renderDetail(); return; }
+    if(t.dataset.pivotidx){ e.stopPropagation(); caseOf(state.selected).pivotIdx = +t.dataset.pivotidx; renderDetail(); return; }
+    if(t.dataset.act==='copy4w'){ const ta = document.querySelector('[data-case="w4"]'); (navigator.clipboard ? navigator.clipboard.writeText(ta.value) : Promise.reject()).then(()=>toast('4W 초안을 복사했습니다')).catch(()=>{ ta.select(); document.execCommand('copy'); toast('4W 초안을 복사했습니다'); }); return; }
+    if(t.dataset.act==='regen4w'){ caseOf(state.selected).w4 = null; renderDetail(); return; }
+    if(t.classList.contains('trow')){ state.selected = t.dataset.g; state.rawOpen = null; renderTimeline(); renderDetail(); return; }
+    if(t.classList.contains('evrow')){ const i = +t.dataset.raw; state.rawOpen = state.rawOpen===i ? null : i; renderDetail(); return; }
+  });
+  $('#detail').addEventListener('change', e=>{
+    const g = findGroup(state.selected); if(!g) return; const c = caseOf(g.id);
+    if(e.target.dataset.case==='override'){ c.override = e.target.value; applyVerdict(g); c.w4 = null; renderTimeline(); renderDetail(); }
+    if(e.target.dataset.imp){ c.impact[e.target.dataset.imp] = e.target.value; }
+  });
+  $('#detail').addEventListener('input', e=>{
+    const c = state.selected && caseOf(state.selected); if(!c) return;
+    if(e.target.dataset.case==='memo') c.memo = e.target.value;
+    if(e.target.dataset.case==='w4') c.w4 = e.target.value;
+  });
+  run();
+}
+init();
+</script>
+</body>
+</html>
